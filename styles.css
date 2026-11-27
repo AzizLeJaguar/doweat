@@ -1,0 +1,168 @@
+:root {
+  color-scheme: light;
+  --surface-0: #f3f2ee;
+  --surface-1: #fcfcfb;
+  --border: #e2e0d9;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #8a8983;
+  --track: #e8e6df;
+  --series-kcal: #2a78d6;
+  --series-protein: #eb6834;
+  --series-carbs: #1baf7a;
+  --series-fat: #eda100;
+  --series-fiber: #e87ba4;
+  --series-weight: #6250d6;
+  --accent: #2a78d6;
+  --danger: #c43c3b;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #111110;
+    --surface-1: #1a1a19;
+    --border: #2e2e2c;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --track: #2e2e2c;
+    --series-kcal: #3987e5;
+    --series-protein: #d95926;
+    --series-carbs: #199e70;
+    --series-fat: #c98500;
+    --series-fiber: #d55181;
+    --series-weight: #9085e9;
+    --accent: #3987e5;
+    --danger: #e66767;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  -webkit-text-size-adjust: 100%;
+}
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 12px) 14px calc(var(--safe-bottom) + 84px);
+}
+h1 { font-size: 22px; margin: 8px 0 12px; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+.muted { color: var(--text-muted); }
+.secondary { color: var(--text-secondary); }
+.small { font-size: 13px; }
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+/* Tabs */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: flex;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  padding-bottom: var(--safe-bottom);
+}
+.tabs button {
+  flex: 1; border: 0; background: none;
+  padding: 14px 4px; font-size: 14px;
+  color: var(--text-muted);
+}
+.tabs button.active { color: var(--accent); font-weight: 600; }
+
+/* Forms */
+textarea, input, select {
+  width: 100%;
+  font: inherit; font-size: 16px; /* ≥16px évite le zoom auto d'iOS */
+  color: var(--text-primary);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+textarea { min-height: 90px; resize: vertical; }
+label { display: block; font-size: 14px; color: var(--text-secondary); margin: 10px 0 4px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; }
+button.btn {
+  font: inherit; font-weight: 600;
+  border: 0; border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--accent); color: #fff;
+  width: 100%; margin-top: 10px;
+}
+button.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+button.btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--border); }
+button.btn:disabled { opacity: .5; }
+button.link { border: 0; background: none; color: var(--accent); font: inherit; padding: 4px; }
+button.link.danger { color: var(--danger); }
+
+/* Anneau + barres */
+.summary { display: flex; gap: 16px; align-items: center; }
+.ring { width: 140px; height: 140px; flex: none; }
+.ring .track { stroke: var(--track); }
+.ring .value { stroke: var(--series-kcal); transition: stroke-dashoffset .4s; }
+.ring text { fill: var(--text-primary); }
+.ring .sub { fill: var(--text-muted); font-size: 11px; }
+.bars { flex: 1; min-width: 0; }
+.bar { margin-bottom: 12px; }
+.bar .head { display: flex; justify-content: space-between; font-size: 14px; }
+.bar .track { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin-top: 4px; }
+.bar .fill { height: 100%; border-radius: 4px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+.split { font-size: 13px; color: var(--text-secondary); margin-top: 10px; }
+
+/* Éditeur d'aliments : une carte par aliment */
+.item { border: 1px solid var(--border); border-radius: 10px; padding: 8px; margin-top: 8px; }
+.item input { padding: 7px 8px; border-radius: 7px; }
+.item .name-row { display: flex; gap: 6px; align-items: center; }
+.item .name-row input { flex: 1; font-weight: 600; }
+.item .qty { margin-top: 4px; color: var(--text-secondary); }
+.nutri { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; }
+.nutri label { margin: 0 0 2px; font-size: 11px; color: var(--text-muted); text-align: center; }
+.nutri input { text-align: center; padding: 6px 2px; }
+.totals { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 14px; }
+.totals small { display: block; color: var(--text-muted); font-size: 11px; }
+.chips { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.chip { text-align: left; border: 1px solid var(--border); background: var(--surface-0); color: var(--text-primary); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.chip .muted { font-size: 12px; }
+details.fold > summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-top: 10px; }
+.note { font-size: 13px; color: var(--text-secondary); margin-top: 8px; }
+.error { color: var(--danger); font-size: 14px; margin-top: 8px; }
+
+/* Liste de repas */
+.meal { border-top: 1px solid var(--border); padding: 10px 0; }
+.meal:first-child { border-top: 0; }
+.meal .top { display: flex; justify-content: space-between; gap: 8px; }
+.meal .macros { font-size: 13px; color: var(--text-secondary); }
+.meal ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-secondary); }
+.day summary { list-style: none; cursor: pointer; }
+.day summary::-webkit-details-marker { display: none; }
+.day .daytop { display: flex; justify-content: space-between; }
+
+/* Courbes */
+.seg { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+.seg button { flex: 1; border: 0; background: var(--surface-1); color: var(--text-secondary); font: inherit; padding: 8px; }
+.seg button.active { background: var(--accent); color: #fff; }
+.chart svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .goal { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.chart .axis { fill: var(--text-muted); font-size: 10px; }
+.chart .readout { font-size: 14px; color: var(--text-secondary); min-height: 20px; }
+.chart .hit { fill: transparent; }
+.chart .sel { opacity: .35; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--surface-1); stroke-width: 2; }
+.chart .cross { stroke: var(--text-muted); stroke-width: 1; }
