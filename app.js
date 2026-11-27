@@ -1,6 +1,6 @@
 import * as store from "./store.js";
 import { NUTRIENTS, KEYS } from "./store.js";
-import { estimateMeal } from "./estimate.js";
+import { estimateMeal, testKey, normalizeKey } from "./estimate.js";
 import { barChart, lineChart } from "./charts.js";
 import * as sync from "./sync.js";
 
@@ -467,8 +467,10 @@ function renderSettings() {
     <section class="card">
       <h2>Clé API Anthropic</h2>
       <p class="small secondary">Stockée uniquement sur ce téléphone. Crée une clé dédiée sur console.anthropic.com avec une limite de dépense mensuelle.</p>
-      <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(s.apiKey)}">
-      <button class="btn" id="save-key">Enregistrer la clé</button>
+      <input id="api-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-api03-…" value="${esc(s.apiKey)}">
+      <p class="small muted" id="key-hint">${s.apiKey ? `Clé enregistrée : ${esc(s.apiKey.slice(0, 14))}…${esc(s.apiKey.slice(-4))} (${s.apiKey.length} caractères)` : ""}</p>
+      <button class="btn" id="save-key">Enregistrer et tester la clé</button>
+      <p class="small" id="key-test"></p>
     </section>
 
     <section class="card">
@@ -507,9 +509,17 @@ function renderSettings() {
     if (sync.getStatus().state === "ok") renderSettings();
   };
   updateSyncStatus();
-  $("#save-key").onclick = () => {
-    store.setSettings({ apiKey: $("#api-key").value.trim() });
-    msg("Clé enregistrée.");
+  $("#save-key").onclick = async () => {
+    const key = normalizeKey($("#api-key").value);
+    store.setSettings({ apiKey: key });
+    $("#api-key").value = key;
+    $("#key-hint").textContent = key ? `Clé enregistrée : ${key.slice(0, 14)}…${key.slice(-4)} (${key.length} caractères)` : "";
+    const out = $("#key-test");
+    out.className = "small muted";
+    out.textContent = "Test en cours…";
+    const r = await testKey(key);
+    out.className = r.ok ? "small secondary" : "small error";
+    out.textContent = r.message;
   };
   $("#export").onclick = async () => {
     const name = `doweat-${store.dayKey(new Date())}.json`;
