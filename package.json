@@ -1,0 +1,16 @@
+{
+  "name": "doweat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PWA personnelle de suivi kcal / protéines / glucides par dictée",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild scripts/vendor-entry.js --bundle --format=esm --minify --platform=browser --outfile=public/vendor/anthropic.js && node scripts/make-icons.mjs",
+    "serve": "npx --yes http-server public -p 8080 -c-1",
+    "deploy": "git subtree push --prefix public origin gh-pages"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "esbuild": "^0.28.2"
+  }
+}
