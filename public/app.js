@@ -143,13 +143,20 @@ function mealHTML(m, { actions = true } = {}) {
         <div><b>${fmt(s.kcal)}</b> kcal</div>
       </div>
       <div class="macros">${macroLine(s)}</div>
-      <ul>${m.items.map((it) => `<li>${esc(it.name)} <span class="muted">${esc(it.quantity)}</span></li>`).join("")}</ul>
+      <ul>${m.items.map((it) => `<li>${esc(it.name)} <span class="muted">${esc(it.quantity)}</span>${it.source === "openfoodfacts" ? ` <span title="Valeurs d'étiquette (Open Food Facts)">📦</span>` : ""}</li>`).join("")}</ul>
       ${actions ? `<div class="row" style="justify-content:flex-end;gap:12px;margin-top:4px">
         <button class="link" data-copy="${m.id}" style="flex:none">Reprendre</button>
         <button class="link" data-edit="${m.id}" style="flex:none">Modifier</button>
         <button class="link danger" data-del="${m.id}" style="flex:none">Supprimer</button>
       </div>` : ""}
     </div>`;
+}
+
+// D'où viennent les valeurs d'un aliment (rien pour une saisie manuelle).
+function sourceHTML(it) {
+  if (it.source === "openfoodfacts") return `<div class="source off">📦 Étiquette Open Food Facts${it.product ? ` : ${esc(it.product)}` : ""}</div>`;
+  if (it.source === "estimate") return `<div class="source">≈ Estimation</div>`;
+  return "";
 }
 
 // Copie les aliments d'un repas existant dans un nouveau brouillon (date et heure actuelles).
@@ -227,7 +234,7 @@ function renderEditor() {
     </div>
     <label for="d-text">Qu'as-tu mangé ? <span class="muted">(touche 🎤 sur le clavier pour dicter)</span></label>
     <textarea id="d-text" placeholder="Ex. : une assiette de pâtes bolognaise, un yaourt nature et une pomme">${esc(d.text)}</textarea>
-    <button class="btn" id="d-estimate" ${d.loading ? "disabled" : ""}>${d.loading ? "Estimation en cours…" : d.items.length ? "Réestimer à partir du texte" : "Estimer les macros"}</button>
+    <button class="btn" id="d-estimate" ${d.loading ? "disabled" : ""}>${d.loading ? esc(d.progress || "Estimation en cours…") : d.items.length ? "Réestimer à partir du texte" : "Estimer les macros"}</button>
     ${d.error ? `<div class="error">${esc(d.error)}</div>` : ""}
 
     ${frequent.length ? `
@@ -249,6 +256,7 @@ function renderEditor() {
           <button class="link danger" data-rm="${i}" aria-label="Retirer cet aliment">✕</button>
         </div>
         <input data-f="quantity" class="qty" value="${esc(it.quantity)}" placeholder="Quantité" aria-label="Quantité">
+        ${sourceHTML(it)}
         <div class="nutri">
           ${NUTRIENTS.map((n) => `<div><label>${n.short}</label><input data-f="${n.key}" inputmode="decimal" value="${it[n.key] ?? 0}" aria-label="${n.label}"></div>`).join("")}
         </div>
@@ -270,7 +278,12 @@ function renderEditor() {
     if (!d.text.trim()) { d.error = "Décris d'abord ton repas."; renderEditor(); return; }
     d.loading = true; d.error = ""; renderEditor();
     try {
-      const res = await estimateMeal(d.text.trim(), store.getSettings().apiKey);
+      d.progress = "";
+      const res = await estimateMeal(d.text.trim(), store.getSettings().apiKey, (p) => {
+        d.progress = p;
+        const btn = draft === d && tab === "today" && document.getElementById("d-estimate");
+        if (btn) btn.textContent = p;
+      });
       d.items = res.items;
       d.note = res.note;
       if (!res.items.length) d.error = res.note || "Aucun aliment reconnu.";

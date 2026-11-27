@@ -17,7 +17,9 @@ public/            ← l'app (c'est ce dossier qui est publié)
   index.html, styles.css
   app.js           écrans et interactions
   store.js         stockage local, totaux, export/import
-  estimate.js      appel à Claude (modèle, prompt, schéma JSON)
+  estimate.js      appel à Claude (modèle, prompt, schéma JSON, boucle d'outils)
+  off.js           recherche de produits dans Open Food Facts
+  sync.js          synchronisation avec le dépôt GitHub privé
   charts.js        graphiques SVG
   sw.js            service worker (ouverture hors ligne)
   vendor/anthropic.js   SDK Anthropic embarqué (généré par `npm run build`)
@@ -60,6 +62,15 @@ Pour dicter : touche le champ « Qu'as-tu mangé ? », puis le 🎤 du clavier i
 - La clé est stockée seulement sur le téléphone et envoyée directement à `api.anthropic.com`. C'est acceptable pour une app personnelle. Ne partage pas l'app installée avec ta clé dedans.
 - Modèle : `claude-opus-5-5` (4 $ / 20 $ par million de tokens en entrée / sortie, tarif à vérifier sur la page des prix). Un repas coûte environ 1 à 3 centimes, réflexion comprise (estimation, non mesurée). Pour réduire le coût, change `MODEL` dans `public/estimate.js` (par exemple `claude-haiku-5-5`, moins précis mais bien moins cher ; dans ce cas, retire `betas` et `fallbacks`, que Haiku ne prend pas en charge).
 - Le fallback côté serveur (`fallbacks: "default"`) est activé : si un filtre de sécurité refuse à tort la requête, l'API la relance sur un autre modèle.
+
+## Produits de marque (Open Food Facts)
+
+Quand tu cites une marque ou un produit du commerce (« salade de pâtes au surimi Pierre Martinet, la barquette »), Claude appelle l'outil `search_open_food_facts` (`public/off.js`). L'app interroge [Open Food Facts](https://world.openfoodfacts.org), une base gratuite de données d'étiquettes, et renvoie à Claude les valeurs pour 100 g et le poids de l'emballage. Claude calcule ensuite selon la quantité mangée.
+
+- Chaque aliment indique sa source : **📦 Étiquette Open Food Facts : <produit>** ou **≈ Estimation**.
+- Pas de recherche pour les aliments génériques ou faits maison.
+- Gratuit, mais le moteur de recherche d'Open Food Facts est limité à environ 10 recherches par minute et répond parfois en erreur 503. L'app réessaie une fois, puis bascule sur leur nouveau moteur. Si tout échoue, Claude estime et le signale dans la note.
+- Précise la quantité (« la moitié de la barquette ») : c'est la principale source d'erreur restante.
 
 ## Synchronisation (dépôt GitHub privé)
 
