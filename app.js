@@ -2,6 +2,7 @@ import * as store from "./store.js";
 import { NUTRIENTS, KEYS } from "./store.js";
 import { estimateMeal } from "./estimate.js";
 import { barChart, lineChart } from "./charts.js";
+import * as sync from "./sync.js";
 
 const view = document.getElementById("view");
 const MEAL_TYPES = ["Petit-déjeuner", "Déjeuner", "Collation", "Dîner"];
@@ -66,6 +67,34 @@ function render() {
   else if (tab === "charts") renderCharts();
   else renderSettings();
 }
+
+/* ---------- État de la synchronisation ---------- */
+
+function syncLabel(s = sync.getStatus()) {
+  if (!sync.isConfigured()) return "Données seulement sur cet appareil · configure la synchro dans Réglages";
+  const time = s.at ? s.at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+  return {
+    off: "Synchronisation inactive",
+    syncing: "Synchronisation…",
+    pending: "Modifications en attente d'envoi",
+    ok: `Synchronisé avec GitHub à ${time}`,
+    error: `⚠️ Synchro en échec : ${s.message}`,
+  }[s.state];
+}
+
+function updateSyncStatus() {
+  document.querySelectorAll("[data-sync-status]").forEach((el) => {
+    el.textContent = syncLabel();
+    el.classList.toggle("error", sync.getStatus().state === "error");
+  });
+}
+sync.onStatus(updateSyncStatus);
+
+// Des données sont arrivées d'un autre appareil : on rafraîchit l'écran, sauf pendant une saisie.
+sync.onRemoteData(() => {
+  const typing = document.activeElement?.matches?.("input, textarea, select");
+  if (!typing) render();
+});
 
 /* ---------- Aujourd'hui ---------- */
 
@@ -159,7 +188,8 @@ function renderToday() {
   const dateLabel = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
   view.innerHTML = `
-    <h1>${dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</h1>
+    <h1 style="margin-bottom:2px">${dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</h1>
+    <p class="small muted" data-sync-status style="margin:0 0 10px"></p>
 
     <section class="card">
       <div class="summary">
@@ -180,6 +210,7 @@ function renderToday() {
   `;
   renderEditor();
   bindMealActions(view);
+  updateSyncStatus();
 }
 
 function renderEditor() {
@@ -375,7 +406,7 @@ function renderSettings() {
     <section class="card">
       <h2>Objectifs quotidiens</h2>
       <div class="row" style="flex-wrap:wrap">
-        ${NUTRIENTS.map((n) => `<div style="flex:1 1 30%"><label for="g-${n.key}">${n.label} (${n.unit})</label><input id="g-${n.key}" inputmode="numeric" value="${s.goals[n.key]}"></div>`).join("")}
+        ${NUTRIENTS.map((n) => `<div style="flex:1 1 30%"><label for="g-${n.key}">${n.key === "kcal" ? "Calories" : n.label} (${n.unit})</label><input id="g-${n.key}" inputmode="numeric" value="${s.goals[n.key]}"></div>`).join("")}
       </div>
       <button class="btn" id="save-goals">Enregistrer les objectifs</button>
 
@@ -400,6 +431,27 @@ function renderSettings() {
     </section>
 
     <section class="card">
+      <h2>Synchronisation GitHub</h2>
+      <p class="small secondary">Tes données sont copiées dans un fichier <code>data.json</code> d'un dépôt GitHub privé : récupérées à l'ouverture, envoyées après chaque modification, avec un historique de chaque version.</p>
+      <label for="s-repo">Dépôt (utilisateur/nom)</label>
+      <input id="s-repo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="utilisateur/doweat-data" value="${esc(s.sync.repo)}">
+      <label for="s-token">Token d'accès (fine-grained)</label>
+      <input id="s-token" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.sync.token)}">
+      <button class="btn" id="s-save">Enregistrer et synchroniser</button>
+      <p class="small" data-sync-status style="margin-top:8px"></p>
+      <details class="fold">
+        <summary>Comment créer le token</summary>
+        <ol class="small secondary" style="padding-left:18px">
+          <li>Sur github.com : photo de profil → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+          <li>Nom : « Doweat », expiration au choix (l'app te préviendra quand il expirera).</li>
+          <li><b>Repository access</b> : <i>Only select repositories</i> → ton dépôt de données.</li>
+          <li><b>Permissions</b> → <b>Contents</b> : <i>Read and write</i>. Rien d'autre.</li>
+          <li>Génère, copie le token et colle-le ci-dessus.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section class="card">
       <h2>Clé API Anthropic</h2>
       <p class="small secondary">Stockée uniquement sur ce téléphone. Crée une clé dédiée sur console.anthropic.com avec une limite de dépense mensuelle.</p>
       <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(s.apiKey)}">
@@ -408,7 +460,7 @@ function renderSettings() {
 
     <section class="card">
       <h2>Sauvegarde</h2>
-      <p class="small secondary">${store.getMeals().length} repas et ${store.getWeights().length} pesées enregistrés. Exporte régulièrement : les données ne vivent que dans ce navigateur.</p>
+      <p class="small secondary">${store.getMeals().length} repas et ${store.getWeights().length} pesées enregistrés. ${sync.isConfigured() ? "Ils sont aussi synchronisés sur GitHub ; l'export reste utile comme copie hors ligne." : "Sans synchronisation, exporte régulièrement : les données ne vivent que dans ce navigateur."}</p>
       <button class="btn ghost" id="export">Exporter (JSON)</button>
       <label class="btn ghost" style="text-align:center;margin-top:10px;font-weight:600;color:var(--accent);border:1px solid var(--border);border-radius:10px;padding:12px">
         Importer un fichier JSON<input id="import" type="file" accept="application/json,.json" hidden>
@@ -435,6 +487,13 @@ function renderSettings() {
     for (const k of KEYS) $(`#g-${k}`).value = g[k];
     $("#calc-out").textContent = `Proposition : ${fmt(g.kcal)} kcal, ${macroLine(g)}. Vérifie les champs ci-dessus puis « Enregistrer les objectifs ».`;
   };
+  $("#s-save").onclick = async () => {
+    store.setSettings({ sync: { repo: $("#s-repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, ""), token: $("#s-token").value.trim() } });
+    if (!sync.isConfigured()) { msg("Renseigne le dépôt (utilisateur/nom) et le token."); updateSyncStatus(); return; }
+    await sync.syncNow();
+    if (sync.getStatus().state === "ok") renderSettings();
+  };
+  updateSyncStatus();
   $("#save-key").onclick = () => {
     store.setSettings({ apiKey: $("#api-key").value.trim() });
     msg("Clé enregistrée.");
@@ -460,5 +519,6 @@ function renderSettings() {
 /* ---------- Démarrage ---------- */
 
 render();
+sync.start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
