@@ -130,6 +130,8 @@ button.link.danger { color: var(--danger); }
 .item .name-row { display: flex; gap: 6px; align-items: center; }
 .item .name-row input { flex: 1; font-weight: 600; }
 .item .qty { margin-top: 4px; color: var(--text-secondary); }
+.source { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.source.off { color: var(--text-secondary); }
 .nutri { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; }
 .nutri label { margin: 0 0 2px; font-size: 11px; color: var(--text-muted); text-align: center; }
 .nutri input { text-align: center; padding: 6px 2px; }
