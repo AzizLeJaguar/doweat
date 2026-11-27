@@ -1,6 +1,6 @@
 // Service worker : met l'app en cache pour qu'elle s'ouvre hors ligne.
 // Incrémente VERSION si tu ajoutes ou renommes des fichiers dans SHELL.
-const VERSION = "doweat-v1";
+const VERSION = "doweat-v2";
 const SHELL = [
   "./",
   "index.html",
@@ -9,6 +9,7 @@ const SHELL = [
   "store.js",
   "estimate.js",
   "charts.js",
+  "sync.js",
   "vendor/anthropic.js",
   "manifest.webmanifest",
   "icons/icon-192.png",

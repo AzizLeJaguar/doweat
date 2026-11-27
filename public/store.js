@@ -1,4 +1,5 @@
-// Stockage local (sur le téléphone). Rien n'est envoyé ailleurs, sauf le texte du repas à Claude.
+// Stockage local (copie de travail sur le téléphone), synchronisé avec GitHub par sync.js.
+// Seul le texte des repas part vers l'API Claude ; la clé API et le token GitHub ne quittent jamais l'appareil.
 const KEY = "doweat:v1";
 
 // Nutriments suivis : clé, libellés, unité, couleur (variable CSS), objectif par défaut.
@@ -11,17 +12,24 @@ export const NUTRIENTS = [
 ];
 export const KEYS = NUTRIENTS.map((n) => n.key);
 
+const EPOCH = "1970-01-01T00:00:00.000Z";
 const DEFAULTS = {
   settings: {
     apiKey: "",
+    sync: { repo: "", token: "" },
     goals: Object.fromEntries(NUTRIENTS.map((n) => [n.key, n.goal])),
     profile: { sex: "m", age: 30, height: 175, activity: 1.55, objective: "maintain", proteinPerKg: 1.6 },
+    prefsUpdatedAt: EPOCH, // date de dernière modification des objectifs / du profil
   },
-  meals: [], // { id, ts, type, text, items: [{ name, quantity, kcal, protein, carbs, fat, fiber }] }
-  weights: [], // { date: "2026-11-27", kg: 72.4 }
+  meals: [], // { id, ts, updatedAt, type, text, items: [{ name, quantity, kcal, protein, carbs, fat, fiber }] }
+  deletedMeals: {}, // { id: date de suppression } : pour propager les suppressions entre appareils
+  weights: [], // { date: "2026-11-27", kg: 72.4 | null (supprimé), updatedAt }
+  dirty: false, // modifications locales pas encore envoyées sur GitHub
+  version: 0, // compteur de modifications locales
 };
 
 let state = load();
+const listeners = new Set();
 
 function load() {
   try {
@@ -29,12 +37,16 @@ function load() {
     if (!raw) return structuredClone(DEFAULTS);
     const d = DEFAULTS.settings;
     return {
+      ...structuredClone(DEFAULTS),
+      ...raw,
       settings: {
         ...d, ...raw.settings,
+        sync: { ...d.sync, ...raw.settings?.sync },
         goals: { ...d.goals, ...raw.settings?.goals },
         profile: { ...d.profile, ...raw.settings?.profile },
       },
       meals: Array.isArray(raw.meals) ? raw.meals : [],
+      deletedMeals: raw.deletedMeals || {},
       weights: Array.isArray(raw.weights) ? raw.weights : [],
     };
   } catch {
@@ -42,34 +54,56 @@ function load() {
   }
 }
 
-function save() {
+function persist() {
   localStorage.setItem(KEY, JSON.stringify(state));
 }
+
+// Appelé après toute modification de données synchronisées.
+function changed() {
+  state.dirty = true;
+  state.version++;
+  persist();
+  for (const fn of listeners) fn();
+}
+
+export const onChange = (fn) => listeners.add(fn);
+export const now = () => new Date().toISOString();
+
+/* ---------- Réglages ---------- */
 
 export const getSettings = () => state.settings;
 export function setSettings(patch) {
   const s = state.settings;
+  const prefsChanged = "goals" in patch || "profile" in patch;
   state.settings = {
     ...s, ...patch,
+    sync: { ...s.sync, ...patch.sync },
     goals: { ...s.goals, ...patch.goals },
     profile: { ...s.profile, ...patch.profile },
   };
-  save();
+  if (prefsChanged) {
+    state.settings.prefsUpdatedAt = now();
+    changed();
+  } else {
+    persist();
+  }
 }
 
 /* ---------- Repas ---------- */
 
 export const getMeals = () => state.meals;
 export function upsertMeal(meal) {
+  meal = { ...meal, updatedAt: now() };
   const i = state.meals.findIndex((m) => m.id === meal.id);
   if (i >= 0) state.meals[i] = meal;
   else state.meals.push(meal);
   state.meals.sort((a, b) => a.ts.localeCompare(b.ts));
-  save();
+  changed();
 }
 export function deleteMeal(id) {
   state.meals = state.meals.filter((m) => m.id !== id);
-  save();
+  state.deletedMeals[id] = now();
+  changed();
 }
 
 // Clé de jour en heure locale : "2026-11-27"
@@ -121,14 +155,14 @@ export function frequentMeals(limit = 8) {
 
 /* ---------- Poids ---------- */
 
-export const getWeights = () => state.weights;
+export const getWeights = () => state.weights.filter((w) => w.kg > 0);
 export function setWeight(date, kg) {
   state.weights = state.weights.filter((w) => w.date !== date);
-  if (kg > 0) state.weights.push({ date, kg });
+  state.weights.push({ date, kg: kg > 0 ? kg : null, updatedAt: now() });
   state.weights.sort((a, b) => a.date.localeCompare(b.date));
-  save();
+  changed();
 }
-export const latestWeight = () => state.weights.at(-1)?.kg ?? null;
+export const latestWeight = () => getWeights().at(-1)?.kg ?? null;
 
 /* ---------- Objectifs ---------- */
 
@@ -143,26 +177,85 @@ export function computeGoals({ sex, age, height, weight, activity, objective, pr
   return { kcal, protein, carbs, fat, fiber: 30 };
 }
 
+/* ---------- Document synchronisé ---------- */
+
+// Ce qui est envoyé sur GitHub : jamais la clé API ni le token.
+export function getDoc() {
+  const { goals, profile, prefsUpdatedAt } = state.settings;
+  return { format: 1, meals: state.meals, deletedMeals: state.deletedMeals, weights: state.weights, goals, profile, prefsUpdatedAt };
+}
+
+const newer = (a, b) => (a || EPOCH) >= (b || EPOCH);
+const stamp = (m) => m.updatedAt || m.ts || EPOCH;
+
+// Fusionne deux documents : pour chaque repas / pesée, la version la plus récente gagne ;
+// une suppression gagne sur toute version antérieure du repas.
+export function mergeDocs(a, b) {
+  const deletedMeals = { ...a.deletedMeals };
+  for (const [id, t] of Object.entries(b.deletedMeals || {})) if (newer(t, deletedMeals[id])) deletedMeals[id] = t;
+
+  const meals = new Map();
+  for (const m of [...(a.meals || []), ...(b.meals || [])]) {
+    const cur = meals.get(m.id);
+    if (!cur || stamp(m) > stamp(cur)) meals.set(m.id, m);
+  }
+  for (const [id, m] of meals) if (deletedMeals[id] && newer(deletedMeals[id], stamp(m))) meals.delete(id);
+
+  const weights = new Map();
+  for (const w of [...(a.weights || []), ...(b.weights || [])]) {
+    const cur = weights.get(w.date);
+    if (!cur || (w.updatedAt || EPOCH) > (cur.updatedAt || EPOCH)) weights.set(w.date, w);
+  }
+
+  const prefs = newer(a.prefsUpdatedAt, b.prefsUpdatedAt) ? a : b;
+  return {
+    format: 1,
+    meals: [...meals.values()].sort((x, y) => x.ts.localeCompare(y.ts) || x.id.localeCompare(y.id)),
+    deletedMeals,
+    weights: [...weights.values()].sort((x, y) => x.date.localeCompare(y.date)),
+    goals: { ...DEFAULTS.settings.goals, ...prefs.goals },
+    profile: { ...DEFAULTS.settings.profile, ...prefs.profile },
+    prefsUpdatedAt: prefs.prefsUpdatedAt || EPOCH,
+  };
+}
+
+// Remplace les données locales par un document fusionné (sans déclencher de nouvelle synchro).
+export function applyDoc(doc) {
+  state.meals = doc.meals;
+  state.deletedMeals = doc.deletedMeals;
+  state.weights = doc.weights;
+  state.settings = { ...state.settings, goals: doc.goals, profile: doc.profile, prefsUpdatedAt: doc.prefsUpdatedAt };
+  persist();
+}
+
+export const isDirty = () => state.dirty;
+export const getVersion = () => state.version;
+// Marque comme envoyé, seulement si rien n'a changé depuis le début de la synchro.
+export function markSynced(version) {
+  if (state.version === version) {
+    state.dirty = false;
+    persist();
+  }
+}
+
 /* ---------- Export / import ---------- */
 
 export function exportJSON() {
-  const { goals, profile } = state.settings;
-  return JSON.stringify({ exportedAt: new Date().toISOString(), meals: state.meals, weights: state.weights, goals, profile }, null, 2);
+  return JSON.stringify({ exportedAt: now(), ...getDoc() }, null, 2);
 }
 
 export function importJSON(text) {
   const data = JSON.parse(text);
   if (!Array.isArray(data.meals)) throw new Error("Fichier invalide : pas de liste « meals ».");
-  const byId = new Map(state.meals.map((m) => [m.id, m]));
-  for (const m of data.meals) if (m.id && m.ts && Array.isArray(m.items)) byId.set(m.id, m);
-  state.meals = [...byId.values()].sort((a, b) => a.ts.localeCompare(b.ts));
-  if (Array.isArray(data.weights)) {
-    const byDate = new Map(state.weights.map((w) => [w.date, w]));
-    for (const w of data.weights) if (w.date && w.kg > 0) byDate.set(w.date, w);
-    state.weights = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  }
-  if (data.goals) state.settings.goals = { ...state.settings.goals, ...data.goals };
-  if (data.profile) state.settings.profile = { ...state.settings.profile, ...data.profile };
-  save();
-  return data.meals.length;
+  const incoming = {
+    meals: data.meals.filter((m) => m.id && m.ts && Array.isArray(m.items)),
+    deletedMeals: data.deletedMeals || {},
+    weights: (data.weights || []).filter((w) => w.date),
+    goals: data.goals || {},
+    profile: data.profile || {},
+    prefsUpdatedAt: data.prefsUpdatedAt || EPOCH,
+  };
+  applyDoc(mergeDocs(getDoc(), incoming));
+  changed();
+  return incoming.meals.length;
 }

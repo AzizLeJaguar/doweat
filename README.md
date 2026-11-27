@@ -8,7 +8,7 @@ On dicte ce qu'on a mangé, Claude estime les valeurs, on corrige si besoin et o
 - **Courbes** : saisie et courbe du poids, barres par jour pour chaque nutriment sur 7, 30 ou 90 jours, avec la ligne d'objectif
 - **Réglages** : objectifs (saisis à la main ou calculés à partir du profil : Mifflin-St Jeor × activité), clé API, export / import JSON
 
-Les données restent dans le navigateur du téléphone (`localStorage`). Seul le texte du repas part vers l'API Claude.
+Les données sont gardées dans le navigateur (`localStorage`, copie de travail hors ligne) et synchronisées dans un dépôt GitHub **privé** (voir « Synchronisation »). Seul le texte du repas part vers l'API Claude. La clé API et le token GitHub ne quittent jamais l'appareil.
 
 ## Structure
 
@@ -61,9 +61,22 @@ Pour dicter : touche le champ « Qu'as-tu mangé ? », puis le 🎤 du clavier i
 - Modèle : `claude-opus-5-5` (4 $ / 20 $ par million de tokens en entrée / sortie, tarif à vérifier sur la page des prix). Un repas coûte environ 1 à 3 centimes, réflexion comprise (estimation, non mesurée). Pour réduire le coût, change `MODEL` dans `public/estimate.js` (par exemple `claude-haiku-5-5`, moins précis mais bien moins cher ; dans ce cas, retire `betas` et `fallbacks`, que Haiku ne prend pas en charge).
 - Le fallback côté serveur (`fallbacks: "default"`) est activé : si un filtre de sécurité refuse à tort la requête, l'API la relance sur un autre modèle.
 
-## Sauvegarde
+## Synchronisation (dépôt GitHub privé)
 
-Safari peut effacer les données d'un site, plus rarement celles d'une app installée sur l'écran d'accueil. Utilise **Réglages → Exporter** de temps en temps (le fichier peut aller dans Fichiers ou iCloud Drive). **Importer** fusionne un export avec les données existantes.
+`public/sync.js` lit et écrit `data.json` dans le dépôt privé `doweat-data` via l'API GitHub :
+
+- **à l'ouverture** de l'app (et quand elle revient au premier plan ou que le réseau revient) : récupération et fusion ;
+- **2–3 s après chaque modification** : envoi, sous la forme d'un commit, ce qui donne un historique complet ;
+- **fusion** repas par repas (identifiant + date de modification) ; les suppressions sont propagées. Deux appareils peuvent donc écrire sans rien perdre ;
+- **hors ligne** : l'app fonctionne avec la copie locale et envoie au retour du réseau.
+
+L'état s'affiche sous la date sur l'écran Aujourd'hui.
+
+**Configurer un appareil** : Réglages → Synchronisation GitHub → dépôt `utilisateur/doweat-data` + token. Le token est un *fine-grained personal access token* limité à ce seul dépôt, avec la permission **Contents : Read and write** (les étapes sont détaillées dans l'app). À l'expiration du token, l'app affiche une erreur : il suffit d'en créer un nouveau.
+
+**Restaurer une ancienne version** : sur GitHub, ouvre l'historique de `data.json`, copie une version, puis utilise Réglages → Importer.
+
+**Export / import JSON** : restent disponibles comme copie hors ligne ; l'import fusionne avec les données existantes.
 
 ## Mettre à jour le SDK
 
