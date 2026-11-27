@@ -69,6 +69,50 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+// Retire espaces, retours à la ligne et caractères invisibles qu'un copier-coller peut ajouter.
+export const normalizeKey = (raw) => String(raw || "").replace(/[\s​-‍⁠﻿]/g, "");
+
+// Problème de format détectable sans appeler l'API (null si le format est plausible).
+export function keyFormatProblem(key) {
+  if (!key) return "Aucune clé saisie.";
+  if (key.startsWith("sk-ant-oat")) return "Ce n'est pas une clé API : c'est un jeton d'abonnement Claude (Claude Code / claude.ai), refusé ici. Crée une clé sur console.anthropic.com → API keys.";
+  if (key.startsWith("sk-ant-admin")) return "C'est une clé d'administration : elle ne permet pas d'appeler Claude. Crée une clé standard dans console.anthropic.com → API keys.";
+  if (!key.startsWith("sk-ant-api")) return "Une clé API Anthropic commence par « sk-ant-api ». Vérifie que tu as copié la clé en entier.";
+  if (key.length < 60) return "La clé semble tronquée (trop courte). Recopie-la en entier.";
+  return null;
+}
+
+// Message lisible pour une erreur de l'API, en gardant le détail renvoyé par Anthropic.
+export function explainApiError(err) {
+  const detail = err?.error?.error?.message || err?.message || String(err);
+  if (err instanceof Anthropic.AuthenticationError) {
+    return `Clé API refusée (${detail}). Vérifie dans Réglages qu'elle est complète et toujours active sur console.anthropic.com.`;
+  }
+  if (err instanceof Anthropic.PermissionDeniedError) return `Accès refusé par l'API : ${detail}`;
+  if (err instanceof Anthropic.NotFoundError) return `Modèle ou ressource introuvable : ${detail}`;
+  if (err instanceof Anthropic.RateLimitError) return "Trop de requêtes, réessaie dans un instant.";
+  if (err instanceof Anthropic.APIConnectionError) return "Pas de connexion à l'API. Vérifie ton réseau.";
+  if (err instanceof Anthropic.APIError) {
+    if (/credit balance/i.test(detail)) return "Crédit insuffisant sur ton compte Anthropic : ajoute du crédit dans console.anthropic.com → Billing.";
+    return `Erreur API (${err.status ?? "?"}) : ${detail}`;
+  }
+  return detail;
+}
+
+// Vérifie la clé sans coût : lecture des infos du modèle utilisé par l'app.
+export async function testKey(rawKey) {
+  const key = normalizeKey(rawKey);
+  const problem = keyFormatProblem(key);
+  if (problem) return { ok: false, message: problem };
+  try {
+    const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
+    const model = await client.models.retrieve(MODEL);
+    return { ok: true, message: `Clé valide ✓ (accès à ${model.display_name || MODEL}).` };
+  } catch (err) {
+    return { ok: false, message: explainApiError(err) };
+  }
+}
+
 async function runTool(block) {
   if (block.name !== "search_open_food_facts" || typeof block.input?.query !== "string") {
     return { type: "tool_result", tool_use_id: block.id, is_error: true, content: "Outil ou paramètres inconnus." };
@@ -92,6 +136,9 @@ async function runTool(block) {
  */
 export async function estimateMeal(text, apiKey, onProgress = () => {}) {
   if (!apiKey) throw new Error("Ajoute ta clé API Anthropic dans Réglages.");
+  apiKey = normalizeKey(apiKey);
+  const problem = keyFormatProblem(apiKey);
+  if (problem) throw new Error(problem);
 
   // Appel direct depuis le navigateur : la clé reste sur ce téléphone (localStorage).
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
@@ -112,11 +159,7 @@ export async function estimateMeal(text, apiKey, onProgress = () => {}) {
         fallbacks: "default",
       });
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) throw new Error("Clé API refusée. Vérifie-la dans Réglages.");
-      if (err instanceof Anthropic.RateLimitError) throw new Error("Trop de requêtes, réessaie dans un instant.");
-      if (err instanceof Anthropic.APIConnectionError) throw new Error("Pas de connexion à l'API. Vérifie ton réseau.");
-      if (err instanceof Anthropic.APIError) throw new Error(`Erreur API (${err.status ?? "?"}) : ${err.message}`);
-      throw err;
+      throw new Error(explainApiError(err));
     }
 
     if (response.stop_reason === "refusal") throw new Error("La demande a été refusée par le modèle. Reformule le repas.");
