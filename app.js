@@ -421,6 +421,7 @@ function renderSettings() {
       <div class="row" style="flex-wrap:wrap">
         ${NUTRIENTS.map((n) => `<div style="flex:1 1 30%"><label for="g-${n.key}">${n.key === "kcal" ? "Calories" : n.label} (${n.unit})</label><input id="g-${n.key}" inputmode="numeric" value="${s.goals[n.key]}"></div>`).join("")}
       </div>
+      <p class="small muted" id="goal-split"></p>
       <button class="btn" id="save-goals">Enregistrer les objectifs</button>
 
       <details class="fold">
@@ -487,6 +488,31 @@ function renderSettings() {
   const msg = (t) => ($("#msg").textContent = t);
   const num = (id) => Math.max(0, parseNum($(id).value));
 
+  // Changer les calories recalcule protéines, glucides et lipides en gardant la même répartition de l'énergie.
+  // Modifier un macronutriment à la main change cette répartition. Les fibres restent fixes.
+  const ENERGY = { protein: 4, carbs: 4, fat: 9 };
+  const macroKeys = Object.keys(ENERGY);
+  let shares;
+  const readShares = () => {
+    const e = Object.fromEntries(macroKeys.map((k) => [k, num(`#g-${k}`) * ENERGY[k]]));
+    const total = macroKeys.reduce((a, k) => a + e[k], 0);
+    shares = total > 0 ? Object.fromEntries(macroKeys.map((k) => [k, e[k] / total])) : { protein: 0.25, carbs: 0.45, fat: 0.3 };
+  };
+  const showSplit = () => {
+    const e = macroKeys.map((k) => num(`#g-${k}`) * ENERGY[k]);
+    const total = e.reduce((a, b) => a + b, 0);
+    const pct = (i) => (total ? Math.round((e[i] / total) * 100) : 0);
+    $("#goal-split").textContent = `Répartition : protéines ${pct(0)} % · glucides ${pct(1)} % · lipides ${pct(2)} % (≈ ${fmt(Math.round(total))} kcal). Changer les calories ajuste les trois en gardant ces proportions.`;
+  };
+  readShares();
+  showSplit();
+  $("#g-kcal").addEventListener("input", () => {
+    const kcal = num("#g-kcal");
+    for (const k of macroKeys) $(`#g-${k}`).value = Math.round((kcal * shares[k]) / ENERGY[k]);
+    showSplit();
+  });
+  for (const k of macroKeys) $(`#g-${k}`).addEventListener("input", () => { readShares(); showSplit(); });
+
   $("#save-goals").onclick = () => {
     store.setSettings({ goals: Object.fromEntries(KEYS.map((k) => [k, num(`#g-${k}`)])) });
     msg("Objectifs enregistrés.");
@@ -500,6 +526,8 @@ function renderSettings() {
     store.setSettings({ profile });
     const g = store.computeGoals(profile);
     for (const k of KEYS) $(`#g-${k}`).value = g[k];
+    readShares();
+    showSplit();
     $("#calc-out").textContent = `Proposition : ${fmt(g.kcal)} kcal, ${macroLine(g)}. Vérifie les champs ci-dessus puis « Enregistrer les objectifs ».`;
   };
   $("#s-save").onclick = async () => {
