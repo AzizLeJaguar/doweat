@@ -23,6 +23,7 @@ let chartRange = 7;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => Math.round(n).toLocaleString("fr-FR");
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+const APP_VERSION = "6 (objectifs auto)";
 const parseNum = (v) => parseFloat(String(v).replace(",", ".")) || 0;
 const macroLine = (t) => MACROS.map((n) => `${n.short} ${fmt(t[n.key])} g`).join(" · ");
 
@@ -483,6 +484,7 @@ function renderSettings() {
       </label>
     </section>
     <p class="small muted" id="msg"></p>
+    <p class="small muted">Version ${APP_VERSION}</p>
   `;
   const $ = (id) => view.querySelector(id);
   const msg = (t) => ($("#msg").textContent = t);
@@ -571,5 +573,5 @@ function renderSettings() {
 
 render();
 sync.start();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
